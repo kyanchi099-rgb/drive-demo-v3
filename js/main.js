@@ -1760,6 +1760,7 @@
 
   // ---------------- per-frame update --------------------------------
   function update(dt) {
+    checkLongPress(performance.now());
     if (!SIM.paused) {
       step(dt);
       if (AUTO.on) {
@@ -2106,26 +2107,38 @@
   // touch screens: a single-finger tap on the view switches to the next camera.
   // A tap is one finger that touches and lifts within TAP_PX / TAP_MS with no
   // second finger; drags, swipes, pinches, long presses and canceled touches
-  // are ignored, and mouse input is left untouched.
-  const TAP_PX = 16, TAP_MS = 650;
-  let touchPtrs = 0, tapId = -1, tapX = 0, tapY = 0, tapT = 0, tapOk = false;
+  // are ignored, and mouse input is left untouched. Holding the finger still on
+  // the canvas for LONG_MS instead toggles the HUD (same as the H key); that
+  // gesture suppresses the camera-tap on release, and moving more than TAP_PX
+  // cancels the long press before it fires.
+  const TAP_PX = 16, TAP_MS = 650, LONG_MS = 600;
+  let touchPtrs = 0, tapId = -1, tapX = 0, tapY = 0, tapT = 0, tapOk = false, tapLong = false;
   function tapDown(id, x, y, primary) {
     touchPtrs++;
     if (touchPtrs === 1 && primary) {
-      tapId = id; tapX = x; tapY = y; tapT = performance.now(); tapOk = true;
+      tapId = id; tapX = x; tapY = y; tapT = performance.now(); tapOk = true; tapLong = false;
     } else {
       tapOk = false;   // second finger: pinch / multi-touch gesture, not a tap
+      tapLong = false;
     }
   }
   function tapMove(id, x, y) {
     if (id !== tapId || !tapOk) return;
     if (Math.abs(x - tapX) > TAP_PX || Math.abs(y - tapY) > TAP_PX) tapOk = false;
   }
+  function checkLongPress(now) {
+    if (tapId === -1 || !tapOk || tapLong || touchPtrs !== 1) return;
+    if (now - tapT < LONG_MS) return;
+    tapLong = true;
+    $('hud').classList.toggle('hide');
+  }
   function tapUp(id, cancelled) {
     if (touchPtrs > 0) touchPtrs--;
     if (id === tapId) {
-      const isTap = tapOk && !cancelled && touchPtrs === 0 && (performance.now() - tapT) <= TAP_MS;
+      const isTap = tapOk && !cancelled && !tapLong && touchPtrs === 0 &&
+                    (performance.now() - tapT) <= TAP_MS;
       tapId = -1;
+      tapLong = false;
       if (isTap && frameCount > 0) cycleCamera(true);
     }
     if (touchPtrs === 0) tapOk = false;
